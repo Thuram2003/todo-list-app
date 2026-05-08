@@ -1,98 +1,136 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { View, FlatList, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import { useTodoStore, selectFilteredTodos } from '@/store/todo-store';
+import { TodoItem } from '@/components/todo/TodoItem';
+import { TodoModal } from '@/components/todo/TodoModal';
+import { FilterBar } from '@/components/todo/FilterBar';
+import { EmptyState } from '@/components/todo/EmptyState';
+import { AppText } from '@/components/ui';
+import { colors, spacing, radius, shadows, typography } from '@/theme';
+import { Todo } from '@/types/todo';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { todos, filter, setFilter, loadTodos } = useTodoStore();
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editTodo, setEditTodo] = useState<Todo | null>(null);
+  const [search, setSearch] = useState('');
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  useEffect(() => { loadTodos(); }, []);
+
+  const filtered = selectFilteredTodos(todos, filter).filter((t) =>
+    t.title.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const counts = {
+    all:       todos.length,
+    active:    todos.filter((t) => !t.completed).length,
+    completed: todos.filter((t) => t.completed).length,
+  };
+
+  const handleEdit  = (todo: Todo) => { setEditTodo(todo); setModalVisible(true); };
+  const handleClose = () => { setModalVisible(false); setEditTodo(null); };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.container}>
+
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <AppText variant="h1">My Tasks</AppText>
+            <AppText variant="bodySmall" style={styles.subtitle}>
+              {counts.active === 0
+                ? 'All done for today 🎉'
+                : `${counts.active} task${counts.active !== 1 ? 's' : ''} remaining`}
+            </AppText>
+          </View>
+          <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.85}>
+            <Feather name="plus" size={24} color={colors.textInverse} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Search */}
+        <View style={styles.searchBox}>
+          <Feather name="search" size={16} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search tasks..."
+            placeholderTextColor={colors.textMuted}
+            value={search}
+            onChangeText={setSearch}
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Feather name="x" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Filter Tabs */}
+        <FilterBar active={filter} onChange={setFilter} counts={counts} />
+
+        {/* Task List */}
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <TodoItem todo={item} onEdit={handleEdit} />}
+          ListEmptyComponent={<EmptyState filter={filter} />}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={filtered.length === 0 ? styles.emptyList : styles.list}
+        />
+      </View>
+
+      <TodoModal visible={modalVisible} onClose={handleClose} editTodo={editTodo} />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  container: {
+    flex: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  subtitle: { marginTop: spacing.xs },
+  addBtn: {
+    backgroundColor: colors.primary,
+    width: 48,
+    height: 48,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.primary,
+  },
+  searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    height: 46,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  searchInput: {
+    flex: 1,
+    fontSize: typography.sm + 1,
+    color: colors.textPrimary,
+    paddingVertical: 0,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  list:      { paddingBottom: spacing.xl },
+  emptyList: { flex: 1 },
 });
